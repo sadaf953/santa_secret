@@ -1,0 +1,7 @@
+{
+  "name": "santa_secret",
+  "private": true,
+  "scripts": {
+    "deploy": "git add -A && (git commit -m \"update $(date '+%Y-%m-%d %H:%M')\" || true) && git push"
+  }
+}

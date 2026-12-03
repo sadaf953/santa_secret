@@ -64,6 +64,7 @@
       <button class="spin" id="spinBtn">SPIN</button>
     </div>
     <div class="result" id="result"></div>
+    <button class="spin hidden" id="doneBtn" onclick="location.reload()">Done ✓ (hide)</button>
     <button class="link" id="back">← not me</button>
   </section>
 
@@ -71,13 +72,7 @@
 
   <button class="refresh" onclick="location.reload()">🔄 Refresh</button>
 
-  <div class="modal hidden" id="resetModal">
-    <div class="modal-box">
-      <h2>🔄 Game restarted!</h2>
-      <p>Your old result doesn't count anymore. Tap your name and spin again.</p>
-      <button class="spin" onclick="document.getElementById('resetModal').classList.add('hidden')">OK</button>
-    </div>
-  </div>
+
 
 <script>
 const sb = supabase.createClient(
@@ -95,15 +90,8 @@ async function load() {
   const { data, error } = await sb.rpc("santa_status");
   if (error) return ($("names").textContent = "Couldn't load: " + error.message);
   players = data;
-  // only trust a saved result if the server still says that person has spun
-  // (after a game reset, old saved results are thrown away)
-  const prev = saved();
-  if (prev) {
-    const still = players.find(p => p.name === prev.me && p.claimed);
-    if (still) return showDone(prev.me, prev.got);
-    try { localStorage.removeItem("santa"); } catch {}
-    $("resetModal").classList.remove("hidden");
-  }
+  // clear anything an older version saved on this device
+  try { localStorage.removeItem("santa"); } catch {}
   $("names").innerHTML = "";
   for (const p of players) {
     const b = document.createElement("button");
@@ -134,7 +122,6 @@ $("confirmBtn").onclick = async () => {
     return;
   }
   got = data;
-  save({ me, got });
   $("confirmBox").classList.add("hidden"); $("back").classList.add("hidden");
   $("hello").textContent = `Hi ${me}! Spin to find out who you're gifting 🎁`;
   $("wheelBox").classList.remove("hidden");
@@ -165,8 +152,9 @@ $("spinBtn").onclick = async () => {
   const jitter = (Math.random() - 0.5) * segDeg * 0.6;
   $("wheel").style.transform = `rotate(${360 * 6 + 360 - (i + 0.5) * segDeg + jitter}deg)`;
   setTimeout(() => {
-    $("result").innerHTML = `You're Secret Santa for<b>${got} 🎁</b>`;
+    $("result").innerHTML = `You're Secret Santa for<b>${got} 🎁</b><small style="opacity:.7">Remember it! It won't be shown again.</small>`;
     $("spinBtn").classList.add("hidden");
+    $("doneBtn").classList.remove("hidden");
   }, 5200);
 };
 
