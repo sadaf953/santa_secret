@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secret Santa 🎅</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; font-family: system-ui, -apple-system, sans-serif;
+    background: radial-gradient(circle at top, #1f4d3a, #0c1f18 70%);
+    color: #fff; display: flex; flex-direction: column; align-items: center;
+    padding: 32px 16px; text-align: center;
+  }
+  h1 { font-size: 2.2rem; margin: 0 0 4px; }
+  .sub { opacity: .75; margin: 0 0 28px; }
+  .names { display: grid; gap: 12px; width: 100%; max-width: 340px; }
+  .names button {
+    font-size: 1.2rem; padding: 16px; border-radius: 14px; border: 0; cursor: pointer;
+    background: #c8102e; color: #fff; font-weight: 600; transition: transform .1s;
+  }
+  .names button:active { transform: scale(.97); }
+  .names button:disabled { background: #33463f; color: #8aa096; cursor: not-allowed; }
+  .wheel-wrap { position: relative; width: 300px; height: 300px; margin: 8px auto 24px; }
+  .pointer {
+    position: absolute; top: -14px; left: 50%; transform: translateX(-50%);
+    width: 0; height: 0; border-left: 16px solid transparent; border-right: 16px solid transparent;
+    border-top: 28px solid #ffd54a; z-index: 2; filter: drop-shadow(0 2px 2px #0006);
+  }
+  canvas { width: 300px; height: 300px; transition: transform 5s cubic-bezier(.12,.8,.2,1); }
+  .spin {
+    font-size: 1.3rem; padding: 14px 44px; border-radius: 40px; border: 0; cursor: pointer;
+    background: #ffd54a; color: #3a2a00; font-weight: 700;
+  }
+  .spin:disabled { opacity: .5; cursor: default; }
+  .result { font-size: 1.4rem; margin-top: 20px; min-height: 2em; }
+  .result b { font-size: 2.2rem; display: block; color: #ffd54a; }
+  .err { color: #ff9b9b; margin-top: 12px; }
+  .hidden { display: none; }
+  .link { background: none; border: 0; color: #fff; opacity: .6; text-decoration: underline; cursor: pointer; margin-top: 18px; }
+</style>
+</head>
+<body>
+  <h1>🎅 Secret Santa</h1>
+
+  <section id="pick">
+    <p class="sub">Tap your name to start</p>
+    <div class="names" id="names">Loading…</div>
+  </section>
+
+  <section id="play" class="hidden">
+    <p class="sub" id="hello"></p>
+    <div id="confirmBox">
+      <p>You can only log in <b>once</b>. After this, nobody (including you) can pick this name again.</p>
+      <button class="spin" id="confirmBtn"></button>
+    </div>
+    <div id="wheelBox" class="hidden">
+      <div class="wheel-wrap"><div class="pointer"></div><canvas id="wheel" width="600" height="600"></canvas></div>
+      <button class="spin" id="spinBtn">SPIN</button>
+    </div>
+    <div class="result" id="result"></div>
+    <button class="link" id="back">← not me</button>
+  </section>
+
+  <div class="err" id="err"></div>
+
+<script>
+const sb = supabase.createClient(
+  "https://twjmgpccclcmczhvhvzy.supabase.co",
+  "sb_publishable_aos2Fn_UwiOKnufxsK-CzA_jp-rFRAo"
+);
+const $ = id => document.getElementById(id);
+const COLORS = ["#c8102e", "#1b7a4b", "#e0a800", "#2a5bd7"];
+let players = [], me = null, others = [];
+
+function saved() { try { return JSON.parse(localStorage.getItem("santa") || "null"); } catch { return null; } }
+function save(v) { try { localStorage.setItem("santa", JSON.stringify(v)); } catch {} }
+
+async function load() {
+  const prev = saved();
+  if (prev) return showDone(prev.me, prev.got);
+  const { data, error } = await sb.rpc("santa_status");
+  if (error) return ($("names").textContent = "Couldn't load: " + error.message);
+  players = data;
+  $("names").innerHTML = "";
+  for (const p of players) {
+    const b = document.createElement("button");
+    b.textContent = p.claimed ? `${p.name} ✓` : p.name;
+    b.disabled = p.claimed;
+    b.onclick = () => choose(p.name);
+    $("names").appendChild(b);
+  }
+}
+
+function choose(name) {
+  me = name;
+  others = players.filter(p => p.name !== me);
+  $("hello").textContent = `Are you ${me}?`;
+  $("confirmBtn").textContent = `Yes, I'm ${me}`;
+  $("pick").classList.add("hidden");
+  $("play").classList.remove("hidden");
+}
+
+let got = null;
+$("confirmBtn").onclick = async () => {
+  $("confirmBtn").disabled = true; $("err").textContent = "";
+  // locks the name on the server and decides the result
+  const { data, error } = await sb.rpc("santa_spin", { p_name: me });
+  if (error) {
+    $("err").textContent = error.message;
+    $("confirmBtn").disabled = false;
+    return;
+  }
+  got = data;
+  save({ me, got });
+  $("confirmBox").classList.add("hidden"); $("back").classList.add("hidden");
+  $("hello").textContent = `Hi ${me}! Spin to find out who you're gifting 🎁`;
+  $("wheelBox").classList.remove("hidden");
+  draw();
+};
+
+function draw() {
+  const c = $("wheel"), ctx = c.getContext("2d"), r = 300, seg = 2 * Math.PI / others.length;
+  ctx.clearRect(0, 0, 600, 600);
+  others.forEach((p, i) => {
+    const start = i * seg - Math.PI / 2;
+    ctx.beginPath(); ctx.moveTo(r, r); ctx.arc(r, r, r - 6, start, start + seg); ctx.closePath();
+    ctx.fillStyle = p.taken ? "#3b4a44" : COLORS[i % COLORS.length]; ctx.fill();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 6; ctx.stroke();
+    ctx.save(); ctx.translate(r, r); ctx.rotate(start + seg / 2);
+    ctx.fillStyle = p.taken ? "#8aa096" : "#fff";
+    ctx.font = "bold 44px system-ui"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    ctx.fillText(p.name, r - 40, 0);
+    ctx.restore();
+  });
+  ctx.beginPath(); ctx.arc(r, r, 34, 0, 2 * Math.PI); ctx.fillStyle = "#fff"; ctx.fill();
+}
+
+$("spinBtn").onclick = async () => {
+  $("spinBtn").disabled = true;
+  const i = others.findIndex(p => p.name === got);
+  const segDeg = 360 / others.length;
+  const jitter = (Math.random() - 0.5) * segDeg * 0.6;
+  $("wheel").style.transform = `rotate(${360 * 6 + 360 - (i + 0.5) * segDeg + jitter}deg)`;
+  setTimeout(() => {
+    $("result").innerHTML = `You're Secret Santa for<b>${got} 🎁</b>`;
+    $("spinBtn").classList.add("hidden");
+  }, 5200);
+};
+
+$("back").onclick = () => { $("play").classList.add("hidden"); $("pick").classList.remove("hidden"); };
+
+function showDone(name, got) {
+  $("pick").classList.add("hidden");
+  $("play").classList.remove("hidden");
+  $("hello").textContent = `Hi ${name}!`;
+  $("confirmBox").classList.add("hidden"); $("back").classList.add("hidden");
+  $("result").innerHTML = `You're Secret Santa for<b>${got} 🎁</b>`;
+}
+
+load();
+</script>
+</body>
+</html>
