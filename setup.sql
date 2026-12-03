@@ -13,15 +13,13 @@ create table if not exists public.santa_players (
 alter table public.santa_players enable row level security;
 revoke all on public.santa_players from anon, authenticated;
 
--- Who's playing and who has already spun (never reveals who got whom)
+-- Who's playing and who has already spun (never reveals who got whom
+-- or which names are already taken)
+drop function if exists public.santa_status();
 create or replace function public.santa_status()
-returns table(name text, claimed boolean, taken boolean)
+returns table(name text, claimed boolean)
 language sql security definer set search_path = public as $$
-  select p.name,
-         p.claimed,
-         exists(select 1 from santa_players q where q.assigned_to = p.name) as taken
-  from santa_players p
-  order by p.name;
+  select p.name, p.claimed from santa_players p order by p.name;
 $$;
 
 -- One spin per person. The server picks the result so nobody can cheat.
@@ -75,7 +73,7 @@ grant execute on function public.santa_spin(text) to anon;
 
 -- The 5 players
 insert into public.santa_players (name) values
-  ('MS'), ('MT'), ('NK'), ('LD'), ('MLUD')
+  ('MS'), ('MT'), ('NK'), ('LD'), ('MLUN')
 on conflict do nothing;
 
 -- ── Handy later ───────────────────────────────────────────────

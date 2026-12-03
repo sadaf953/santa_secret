@@ -126,10 +126,10 @@ function draw() {
   others.forEach((p, i) => {
     const start = i * seg - Math.PI / 2;
     ctx.beginPath(); ctx.moveTo(r, r); ctx.arc(r, r, r - 6, start, start + seg); ctx.closePath();
-    ctx.fillStyle = p.taken ? "#3b4a44" : COLORS[i % COLORS.length]; ctx.fill();
+    ctx.fillStyle = COLORS[i % COLORS.length]; ctx.fill();
     ctx.strokeStyle = "#fff"; ctx.lineWidth = 6; ctx.stroke();
     ctx.save(); ctx.translate(r, r); ctx.rotate(start + seg / 2);
-    ctx.fillStyle = p.taken ? "#8aa096" : "#fff";
+    ctx.fillStyle = "#fff";
     ctx.font = "bold 44px system-ui"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
     ctx.fillText(p.name, r - 40, 0);
     ctx.restore();
